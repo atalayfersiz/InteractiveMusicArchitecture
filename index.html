@@ -1015,6 +1015,57 @@
             letter-spacing: 0.4px;
             white-space: nowrap;
         }
+
+        /* Mood / Soundpack Selector Pills (Start Screen & ESC Options) */
+        .mood-section {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin: 2px 0 18px;
+            text-align: left;
+        }
+        .mood-pills {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+            gap: 6px;
+        }
+        .mood-pill {
+            background: rgba(255, 255, 255, 0.035);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            color: var(--muted);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 9.5px;
+            padding: 7px 9px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 2px;
+            text-align: left;
+        }
+        .mood-pill-name {
+            color: #fff;
+            font-weight: 500;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+        }
+        .mood-pill-key {
+            font-size: 8px;
+            color: rgba(255, 255, 255, 0.48);
+        }
+        .mood-pill:hover {
+            border-color: rgba(255, 255, 255, 0.42);
+            background: rgba(255, 255, 255, 0.08);
+        }
+        .mood-pill.active {
+            border-color: var(--pill-color, var(--accent));
+            background: rgba(229, 195, 120, 0.12);
+            box-shadow: inset 2px 0 0 var(--pill-color, var(--accent));
+        }
+        .mood-pill.active .mood-pill-key {
+            color: var(--pill-color, var(--accent));
+        }
     </style>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <script src="jsg_audio_data.js?v=2"></script>
@@ -1027,9 +1078,13 @@
 
     <!-- Sharp Rectilinear Start Screen -->
     <div id="overlay">
-        <div class="start-box">
+        <div class="start-box" style="width:min(680px, 92vw);">
             <div class="start-title">JAMES-SIMON-GALERIE</div>
             <div class="start-sub">Audio-Spatial Path &amp; Architectural Sequencer</div>
+            <div class="mood-section">
+                <span class="pause-label">Select Building Mood / Soundpack</span>
+                <div class="mood-pills" id="start-mood-pills"></div>
+            </div>
             <div class="start-buttons">
                 <button class="btn-rect" id="btn-start-free">Walk Freely</button>
                 <button class="btn-rect secondary" id="btn-start-guided">Auto-Walk Spatial Path</button>
@@ -1077,6 +1132,11 @@
                 </div>
 
                 <div class="pause-section">
+                    <span class="pause-label">Building Mood / Soundpack</span>
+                    <div class="mood-pills" id="pause-mood-pills"></div>
+                </div>
+
+                <div class="pause-section">
                     <span class="pause-label">Navigation &amp; Display</span>
                     <div class="pause-row">
                         <button class="hud-btn" id="btn-route" onclick="toggleGuidedRoute()" title="Guided Spatial Path [R]">Route [R]</button>
@@ -1110,6 +1170,7 @@
                     <div class="seq-info">
                         <span id="seq-mode-label">16-STEP</span>
                         <span class="seq-selected-badge" id="seq-selected-voice">VOICE: STAIR</span>
+                        <select id="seq-soundpack-select" class="seq-mini-select" onmousedown="event.stopPropagation()" onchange="setSoundpack(this.value)" title="Switch Building Mood / Soundpack live"></select>
                         <div class="seq-bpm-box" id="seq-bpm-box" onmousedown="event.stopPropagation()" title="Drag knob to adjust BPM · Double-click BPM number to type exact tempo"></div>
                     </div>
                     <div class="seq-master-knobs" id="seq-master-knobs" onmousedown="event.stopPropagation()"></div>
@@ -1366,6 +1427,128 @@
         let liveRecorder = null;
         let liveRecChunks = [];
         let isLiveRecording = false;
+
+        let activeSoundpackId = 'LMMS_CUSTOM';
+
+        const SOUNDPACKS = {
+            LMMS_CUSTOM: {
+                id: 'LMMS_CUSTOM',
+                name: 'Galerie Studio',
+                shortName: 'Studio WAV',
+                keyLabel: 'LMMS · C Min',
+                accent: '#e5c378',
+                bgHex: 0x050609,
+                fogHex: 0x050609,
+                foyerLightHex: 0xe5c378,
+                fillLightHex: 0x8ab4f8,
+                useLmmsStems: true,
+                ambientChords: {
+                    FOYER_VOID: [65.41, 98.00, 130.81, 155.56, 196.00, 293.66],
+                    ENTRANCE_GLASS: [311.13, 392.00, 466.16, 587.33, 698.46],
+                    SKYLIGHT_ROOF: [392.00, 466.16, 523.25, 587.33, 783.99]
+                }
+            },
+            NOCTURNE: {
+                id: 'NOCTURNE',
+                name: 'Nocturne Clearing',
+                shortName: 'Nocturne',
+                keyLabel: 'C# Min · Forest',
+                accent: '#72efdd',
+                bgHex: 0x04070a,
+                fogHex: 0x04070a,
+                foyerLightHex: 0x72efdd,
+                fillLightHex: 0x4ea8ff,
+                useLmmsStems: false,
+                ambientChords: {
+                    FOYER_VOID: [69.30, 103.83, 138.59, 164.81, 207.65, 311.13],
+                    ENTRANCE_GLASS: [277.18, 329.63, 415.30, 493.88, 622.25],
+                    SKYLIGHT_ROOF: [415.30, 493.88, 554.37, 622.25, 830.61]
+                },
+                notes: {
+                    bass: [69.30, 82.41, 92.50, 103.83],
+                    pluck: [277.18, 329.63, 369.99, 415.30, 493.88, 554.37, 493.88, 415.30],
+                    bell: [554.37, 659.25, 830.61, 987.77],
+                    knock: [207.65, 246.94, 277.18, 329.63, 415.30, 493.88],
+                    cascade: [830.61, 739.99, 659.25, 622.25, 554.37, 493.88, 415.30, 369.99, 329.63, 277.18],
+                    roof: [830.61, 987.77, 1108.73, 1244.51]
+                }
+            },
+            LYDIAN_MIST: {
+                id: 'LYDIAN_MIST',
+                name: 'Lilac Mist',
+                shortName: 'Lilac Mist',
+                keyLabel: 'E Lydian · Handpan',
+                accent: '#c792ea',
+                bgHex: 0x0b0712,
+                fogHex: 0x0b0712,
+                foyerLightHex: 0xc792ea,
+                fillLightHex: 0x9d7cd8,
+                useLmmsStems: false,
+                ambientChords: {
+                    FOYER_VOID: [82.41, 123.47, 164.81, 207.65, 233.08, 311.13],
+                    ENTRANCE_GLASS: [329.63, 415.30, 466.16, 493.88, 622.25],
+                    SKYLIGHT_ROOF: [493.88, 622.25, 739.99, 830.61, 932.33]
+                },
+                notes: {
+                    bass: [82.41, 92.50, 103.83, 116.54],
+                    pluck: [329.63, 415.30, 466.16, 493.88, 622.25, 659.25, 493.88, 415.30],
+                    bell: [659.25, 830.61, 932.33, 1244.51],
+                    knock: [246.94, 311.13, 329.63, 415.30, 466.16, 493.88],
+                    cascade: [932.33, 830.61, 739.99, 659.25, 622.25, 493.88, 466.16, 415.30, 329.63],
+                    roof: [987.77, 1244.51, 1318.51, 1479.98]
+                }
+            },
+            LIMINAL_HALL: {
+                id: 'LIMINAL_HALL',
+                name: 'Liminal Hall',
+                shortName: 'Liminal',
+                keyLabel: 'G Dorian · Rhodes',
+                accent: '#f6d365',
+                bgHex: 0x100d07,
+                fogHex: 0x100d07,
+                foyerLightHex: 0xf6d365,
+                fillLightHex: 0xd4a359,
+                useLmmsStems: false,
+                ambientChords: {
+                    FOYER_VOID: [98.00, 146.83, 196.00, 233.08, 261.63, 293.66],
+                    ENTRANCE_GLASS: [293.66, 349.23, 392.00, 466.16, 587.33],
+                    SKYLIGHT_ROOF: [392.00, 466.16, 587.33, 659.25, 783.99]
+                },
+                notes: {
+                    bass: [98.00, 116.54, 130.81, 146.83],
+                    pluck: [293.66, 349.23, 392.00, 466.16, 523.25, 587.33, 466.16, 392.00],
+                    bell: [587.33, 392.00, 466.16, 698.46],
+                    knock: [196.00, 233.08, 261.63, 293.66, 349.23, 392.00],
+                    cascade: [783.99, 698.46, 587.33, 523.25, 466.16, 440.00, 392.00, 349.23, 293.66],
+                    roof: [783.99, 932.33, 1046.50, 1174.66]
+                }
+            },
+            DEEP_SEA: {
+                id: 'DEEP_SEA',
+                name: 'Deep Sea',
+                shortName: 'Deep Sea',
+                keyLabel: 'A Hirajoshi · Abyss',
+                accent: '#48cae4',
+                bgHex: 0x030b0f,
+                fogHex: 0x030b0f,
+                foyerLightHex: 0x48cae4,
+                fillLightHex: 0x00b4d8,
+                useLmmsStems: false,
+                ambientChords: {
+                    FOYER_VOID: [55.00, 110.00, 130.81, 164.81, 174.61, 220.00],
+                    ENTRANCE_GLASS: [220.00, 246.94, 261.63, 329.63, 349.23],
+                    SKYLIGHT_ROOF: [329.63, 349.23, 440.00, 493.88, 523.25]
+                },
+                notes: {
+                    bass: [55.00, 65.41, 82.41, 87.31],
+                    pluck: [220.00, 246.94, 261.63, 329.63, 349.23, 440.00, 349.23, 329.63],
+                    bell: [440.00, 523.25, 659.25, 698.46],
+                    knock: [164.81, 174.61, 220.00, 246.94, 261.63, 329.63],
+                    cascade: [698.46, 659.25, 523.25, 493.88, 440.00, 349.23, 329.63, 261.63, 220.00],
+                    roof: [659.25, 698.46, 880.00, 1046.50]
+                }
+            }
+        };
 
         const continuousNodes = {};
         const abletonVoiceBuffers = {};
@@ -1671,6 +1854,89 @@
         }
         initBpmControl();
 
+        function renderSoundpackPills(containerId) {
+            const wrap = document.getElementById(containerId);
+            if (!wrap) return;
+            wrap.innerHTML = '';
+            Object.values(SOUNDPACKS).forEach(pack => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'mood-pill' + (pack.id === activeSoundpackId ? ' active' : '');
+                btn.dataset.packId = pack.id;
+                btn.style.setProperty('--pill-color', pack.accent);
+                btn.innerHTML = `<span class="mood-pill-name">${pack.name}</span><span class="mood-pill-key">${pack.keyLabel}</span>`;
+                btn.addEventListener('mousedown', (e) => e.stopPropagation());
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    setSoundpack(pack.id);
+                });
+                wrap.appendChild(btn);
+            });
+        }
+
+        function initSoundpackUI() {
+            renderSoundpackPills('start-mood-pills');
+            renderSoundpackPills('pause-mood-pills');
+            const sel = document.getElementById('seq-soundpack-select');
+            if (sel) {
+                sel.innerHTML = '';
+                Object.values(SOUNDPACKS).forEach(pack => {
+                    const opt = document.createElement('option');
+                    opt.value = pack.id;
+                    opt.innerText = `${pack.shortName} (${pack.keyLabel.split(' · ')[0]})`;
+                    if (pack.id === activeSoundpackId) opt.selected = true;
+                    sel.appendChild(opt);
+                });
+            }
+        }
+
+        function applySoundpackAtmosphere(pack) {
+            if (!pack || typeof scene === 'undefined') return;
+            scene.background.setHex(pack.bgHex);
+            scene.fog.color.setHex(pack.fogHex);
+            if (typeof foyerWarmLight !== 'undefined') foyerWarmLight.color.setHex(pack.foyerLightHex);
+            if (typeof fillLight !== 'undefined') fillLight.color.setHex(pack.fillLightHex);
+        }
+
+        function setSoundpack(packId) {
+            const pack = SOUNDPACKS[packId];
+            if (!pack) return;
+            activeSoundpackId = packId;
+
+            document.querySelectorAll('.mood-pill').forEach(el => {
+                el.classList.toggle('active', el.dataset.packId === packId);
+            });
+            const sel = document.getElementById('seq-soundpack-select');
+            if (sel && sel.value !== packId) sel.value = packId;
+
+            // Retune continuous ambient chord voices smoothly to the selected mood's scale
+            if (audioCtx && pack.ambientChords) {
+                const now = audioCtx.currentTime;
+                Object.entries(pack.ambientChords).forEach(([vk, freqs]) => {
+                    const node = continuousNodes[vk];
+                    if (node && node.oscs) {
+                        node.oscs.forEach((osc, i) => {
+                            const f = freqs[i % freqs.length];
+                            osc.frequency.setTargetAtTime(f, now, 0.14);
+                        });
+                    }
+                });
+            }
+
+            applySoundpackAtmosphere(pack);
+            if (typeof drawShaperWaveform === 'function') drawShaperWaveform(selectedSequencerVoice);
+
+            const toast = document.getElementById('tempo-toast');
+            if (toast && isRunning) {
+                toast.innerText = `Mood: ${pack.name} · ${pack.keyLabel}`;
+                toast.classList.add('visible');
+                if (tempoToastTimer) clearTimeout(tempoToastTimer);
+                tempoToastTimer = setTimeout(() => toast.classList.remove('visible'), 1500);
+            }
+        }
+
+        initSoundpackUI();
+
         // Build 7-layer x 16-step interactive sequencer cells + compact M/S + Studio mixing knobs in the DOM
         const seqContainer = document.getElementById('sequencer-ui');
         ACTIVE_VOICE_KEYS.forEach((voiceKey, layerIdx) => {
@@ -1920,7 +2186,8 @@
             ctx2d.clearRect(0, 0, w, h);
 
             // Compute active [start .. end] fraction inside sample
-            const buf = abletonVoiceBuffers[voiceKey];
+            const activePack = SOUNDPACKS[activeSoundpackId] || SOUNDPACKS.LMMS_CUSTOM;
+            const buf = activePack.useLmmsStems ? abletonVoiceBuffers[voiceKey] : null;
             const startFrac = Math.max(0, Math.min(0.85, mix.trimStart || 0));
             const availFrac = Math.max(0.05, 1.0 - startFrac);
             const endFrac = Math.min(1.0, startFrac + availFrac * Math.max(0.15, mix.length || 1.0));
@@ -2441,6 +2708,7 @@
             voidFilter.type = 'lowpass';
             voidFilter.frequency.value = 280;
 
+            const voidOscs = [];
             [65.41, 98.00, 130.81, 155.56, 196.00, 293.66].forEach((f, idx) => {
                 const osc = audioCtx.createOscillator();
                 osc.type = idx < 2 ? 'sine' : 'sawtooth';
@@ -2451,11 +2719,12 @@
                 osc.connect(g);
                 g.connect(voidFilter);
                 osc.start(now);
+                voidOscs.push(osc);
             });
             voidFilter.connect(voidGain);
             voidGain.connect(masterGain);
             voidGain.connect(reverbSendGain);
-            continuousNodes.FOYER_VOID = { gain: voidGain, filter: voidFilter };
+            continuousNodes.FOYER_VOID = { gain: voidGain, filter: voidFilter, oscs: voidOscs };
 
             // 2. ENTRANCE GLASS FACADE
             const glassGain = audioCtx.createGain();
@@ -2464,6 +2733,7 @@
             glassFilter.type = 'lowpass';
             glassFilter.frequency.value = 650;
 
+            const glassOscs = [];
             [311.13, 392.00, 466.16, 587.33, 698.46].forEach((f, idx) => {
                 const osc = audioCtx.createOscillator();
                 osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
@@ -2474,12 +2744,13 @@
                 osc.connect(g);
                 g.connect(glassFilter);
                 osc.start(now);
+                glassOscs.push(osc);
             });
             glassFilter.connect(glassGain);
             glassGain.connect(masterGain);
             glassGain.connect(reverbSendGain);
             glassGain.connect(delaySendGain);
-            continuousNodes.ENTRANCE_GLASS = { gain: glassGain, filter: glassFilter };
+            continuousNodes.ENTRANCE_GLASS = { gain: glassGain, filter: glassFilter, oscs: glassOscs };
 
             // 3. SKYLIGHT GLASS ROOF OVERHEAD
             const skyGain = audioCtx.createGain();
@@ -2488,6 +2759,7 @@
             skyFilter.type = 'lowpass';
             skyFilter.frequency.value = 950;
 
+            const skyOscs = [];
             [392.00, 466.16, 523.25, 587.33, 783.99].forEach((f, idx) => {
                 const osc = audioCtx.createOscillator();
                 osc.type = 'sine';
@@ -2498,17 +2770,19 @@
                 osc.connect(g);
                 g.connect(skyFilter);
                 osc.start(now);
+                skyOscs.push(osc);
             });
             skyFilter.connect(skyGain);
             skyGain.connect(masterGain);
             skyGain.connect(reverbSendGain);
             skyGain.connect(delaySendGain);
-            continuousNodes.SKYLIGHT_ROOF = { gain: skyGain, filter: skyFilter };
+            continuousNodes.SKYLIGHT_ROOF = { gain: skyGain, filter: skyFilter, oscs: skyOscs };
         }
 
         function updateContinuousAudio(dt) {
             if (!audioCtx) return;
             const now = audioCtx.currentTime;
+            const useLmmsStems = !!(SOUNDPACKS[activeSoundpackId]?.useLmmsStems);
 
             for (const key of ACTIVE_VOICE_KEYS) {
                 const target = isMuted ? 0 : (voiceTargetLevels[key] || 0);
@@ -2527,36 +2801,34 @@
             );
             const voidDuck = 1.0 - activeGazeMax * 0.45;
 
-            if (abletonLoopSources.FOYER_VOID) {
-                const lvl = voiceLevels.FOYER_VOID * voidDuck;
-                abletonLoopSources.FOYER_VOID.gain.gain.setTargetAtTime(lvl * 0.72, now, 0.12);
-                abletonLoopSources.FOYER_VOID.filter.frequency.setTargetAtTime(180 + lvl * 1400, now, 0.15);
-                reverbSendGain.gain.setTargetAtTime(0.35 + voiceLevels.FOYER_VOID * 0.40, now, 0.18);
-            } else if (continuousNodes.FOYER_VOID) {
-                const lvl = voiceLevels.FOYER_VOID * voidDuck;
-                continuousNodes.FOYER_VOID.gain.gain.setTargetAtTime(lvl * 0.52, now, 0.12);
-                continuousNodes.FOYER_VOID.filter.frequency.setTargetAtTime(180 + lvl * 420, now, 0.15);
-                reverbSendGain.gain.setTargetAtTime(0.35 + voiceLevels.FOYER_VOID * 0.40, now, 0.18);
-            }
+            const routeAmbientVoice = (vk, stemMul, synthMul, stemCutBase, stemCutSpan, synthCutBase, synthCutSpan) => {
+                const rawLvl = vk === 'FOYER_VOID' ? voiceLevels.FOYER_VOID * voidDuck : voiceLevels[vk];
+                const stemNode = abletonLoopSources[vk];
+                const synthNode = continuousNodes[vk];
+                const preferStem = useLmmsStems && !!stemNode;
 
-            if (abletonLoopSources.ENTRANCE_GLASS) {
-                const lvl = voiceLevels.ENTRANCE_GLASS;
-                abletonLoopSources.ENTRANCE_GLASS.gain.gain.setTargetAtTime(lvl * 0.65, now, 0.08);
-                abletonLoopSources.ENTRANCE_GLASS.filter.frequency.setTargetAtTime(450 + lvl * 2600, now, 0.10);
-            } else if (continuousNodes.ENTRANCE_GLASS) {
-                const lvl = voiceLevels.ENTRANCE_GLASS;
-                continuousNodes.ENTRANCE_GLASS.gain.gain.setTargetAtTime(lvl * 0.44, now, 0.08);
-                continuousNodes.ENTRANCE_GLASS.filter.frequency.setTargetAtTime(420 + lvl * 1450, now, 0.10);
-            }
+                if (stemNode) {
+                    const g = preferStem ? rawLvl * stemMul : 0.0001;
+                    stemNode.gain.gain.setTargetAtTime(g, now, 0.10);
+                    stemNode.filter.frequency.setTargetAtTime(stemCutBase + rawLvl * stemCutSpan, now, 0.12);
+                }
+                if (synthNode) {
+                    const g = !preferStem ? rawLvl * synthMul : 0.0001;
+                    synthNode.gain.gain.setTargetAtTime(g, now, 0.10);
+                    synthNode.filter.frequency.setTargetAtTime(synthCutBase + rawLvl * synthCutSpan, now, 0.12);
+                }
+            };
 
-            if (abletonLoopSources.SKYLIGHT_ROOF) {
-                const lvl = voiceLevels.SKYLIGHT_ROOF;
-                abletonLoopSources.SKYLIGHT_ROOF.gain.gain.setTargetAtTime(lvl * 0.55, now, 0.08);
-                abletonLoopSources.SKYLIGHT_ROOF.filter.frequency.setTargetAtTime(600 + lvl * 2800, now, 0.10);
-            } else if (continuousNodes.SKYLIGHT_ROOF) {
-                const lvl = voiceLevels.SKYLIGHT_ROOF;
-                continuousNodes.SKYLIGHT_ROOF.gain.gain.setTargetAtTime(lvl * 0.40, now, 0.08);
-                continuousNodes.SKYLIGHT_ROOF.filter.frequency.setTargetAtTime(500 + lvl * 1800, now, 0.10);
+            routeAmbientVoice('FOYER_VOID', 0.72, 0.52, 180, 1400, 180, 420);
+            routeAmbientVoice('ENTRANCE_GLASS', 0.65, 0.44, 450, 2600, 420, 1450);
+            routeAmbientVoice('SKYLIGHT_ROOF', 0.55, 0.40, 600, 2800, 500, 1800);
+
+            if (reverbSendGain) {
+                reverbSendGain.gain.setTargetAtTime(
+                    Math.max(0.15, masterMix.reverb * 0.85 + voiceLevels.FOYER_VOID * 0.35),
+                    now,
+                    0.18
+                );
             }
         }
 
@@ -2666,9 +2938,9 @@
                 dlyWet.connect(targetDelay);
             }
 
-            // 1. Primary LMMS/Stem Audio Playback:
-            //    Always restart from trimmed sample start, BPM-sync speed/length, and choke prior note cleanly.
-            if (abletonVoiceBuffers[voiceKey]) {
+            // 1. Primary LMMS/Stem Audio Playback (when Galerie Studio pack is active)
+            const activePack = SOUNDPACKS[activeSoundpackId] || SOUNDPACKS.LMMS_CUSTOM;
+            if (activePack.useLmmsStems && abletonVoiceBuffers[voiceKey]) {
                 const buf = abletonVoiceBuffers[voiceKey];
                 const prev = activeMap[voiceKey];
                 if (prev && prev.endTime > now) {
@@ -2704,8 +2976,12 @@
                 return;
             }
 
-            // 2. Synthetic Fallback (BPM-scaled length, Pitch, Drive, Attack & Sustain)
+            // 2. Mood Instrument Synthesis (Wake 2.0–inspired worlds & LMMS offline fallback)
             const synthStepScale = BASE_BPM / currentBpm;
+            if (!activePack.useLmmsStems && activePack.notes) {
+                triggerMoodInstrument(ctx, stepInputNode, activePack, voiceKey, stepIndex, now, effIntensity, pitchRatio, mix, synthStepScale);
+                return;
+            }
             if (voiceKey === 'EXT_STAIR') {
                 const isKickStep = (stepIndex % 4 === 0);
                 if (isKickStep) {
@@ -2881,6 +3157,173 @@
             }
         }
 
+        function triggerMoodInstrument(ctx, stepInputNode, pack, voiceKey, stepIndex, now, effIntensity, pitchRatio, mix, synthStepScale) {
+            const notes = pack.notes;
+            if (voiceKey === 'EXT_STAIR') {
+                // Warm sub beam / jellyfish kick on quarter beats + tuned bassline off-beats
+                if (stepIndex % 4 === 0) {
+                    const subRoot = (notes.bass[0] || 65.41) * pitchRatio;
+                    const osc = ctx.createOscillator();
+                    const env = ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(pack.id === 'DEEP_SEA' ? subRoot * 2.2 : subRoot * 1.9, now);
+                    osc.frequency.exponentialRampToValueAtTime(Math.max(32, subRoot * 0.6), now + 0.13);
+                    const dur = applyShapedEnvelope(env.gain, now, 0.28 * synthStepScale, Math.min(0.42, effIntensity * 0.38), 0.004, mix);
+                    osc.connect(env);
+                    env.connect(stepInputNode);
+                    osc.start(now);
+                    osc.stop(now + dur + 0.02);
+                } else {
+                    const freq = notes.bass[Math.floor(stepIndex / 4) % notes.bass.length] * pitchRatio;
+                    const isEven = (stepIndex % 2 === 0);
+                    const osc = ctx.createOscillator();
+                    const filt = ctx.createBiquadFilter();
+                    const env = ctx.createGain();
+                    osc.type = pack.id === 'LIMINAL_HALL' ? 'triangle' : 'sawtooth';
+                    osc.frequency.setValueAtTime(freq, now);
+                    filt.type = 'lowpass';
+                    filt.frequency.setValueAtTime(pack.id === 'LIMINAL_HALL' ? 420 : (isEven ? 260 : 190) + effIntensity * 340, now);
+                    filt.frequency.exponentialRampToValueAtTime(110, now + 0.24 * synthStepScale);
+                    const dur = applyShapedEnvelope(env.gain, now, (isEven ? 0.26 : 0.16) * synthStepScale, Math.min(0.32, effIntensity * (isEven ? 0.26 : 0.17)), 0.008, mix);
+                    osc.connect(filt);
+                    filt.connect(env);
+                    env.connect(stepInputNode);
+                    osc.start(now);
+                    osc.stop(now + dur + 0.02);
+                }
+            } else if (voiceKey === 'EXT_COLUMNS') {
+                // Marimba / Handpan / Rhodes / Kelp Pluck depending on mood
+                const freq = notes.pluck[stepIndex % notes.pluck.length] * pitchRatio;
+                const osc = ctx.createOscillator();
+                const overtone = ctx.createOscillator();
+                const overGain = ctx.createGain();
+                const filt = ctx.createBiquadFilter();
+                const env = ctx.createGain();
+
+                osc.type = pack.id === 'DEEP_SEA' ? 'sawtooth' : 'sine';
+                osc.frequency.setValueAtTime(freq, now);
+                overtone.type = 'sine';
+                overtone.frequency.setValueAtTime(freq * (pack.id === 'LYDIAN_MIST' ? 4.0 : (pack.id === 'LIMINAL_HALL' ? 3.0 : 2.0)), now);
+
+                overGain.gain.setValueAtTime(0.32, now);
+                overGain.gain.exponentialRampToValueAtTime(0.01, now + 0.06);
+
+                filt.type = 'lowpass';
+                filt.Q.setValueAtTime(pack.id === 'DEEP_SEA' ? 5.5 : 1.8, now);
+                filt.frequency.setValueAtTime(650 + effIntensity * 1900, now);
+                filt.frequency.exponentialRampToValueAtTime(240, now + 0.25 * synthStepScale);
+
+                const dur = applyShapedEnvelope(env.gain, now, 0.36 * synthStepScale, Math.min(0.34, effIntensity * 0.28), 0.005, mix);
+                osc.connect(filt);
+                overtone.connect(overGain);
+                overGain.connect(filt);
+                filt.connect(env);
+                env.connect(stepInputNode);
+                osc.start(now);
+                overtone.start(now);
+                osc.stop(now + dur + 0.02);
+                overtone.stop(now + dur + 0.02);
+            } else if (voiceKey === 'ENTRANCE_GLASS') {
+                // FM Glass Bell / Glowcap / Paging Chime
+                const freq = notes.bell[Math.floor(stepIndex / 4) % notes.bell.length] * pitchRatio;
+                const carrier = ctx.createOscillator();
+                const mod = ctx.createOscillator();
+                const modGain = ctx.createGain();
+                const env = ctx.createGain();
+
+                const modRatio = pack.id === 'DEEP_SEA' ? 2.76 : (pack.id === 'LYDIAN_MIST' ? 3.5 : 2.0);
+                carrier.type = 'sine';
+                carrier.frequency.setValueAtTime(freq, now);
+                mod.type = 'sine';
+                mod.frequency.setValueAtTime(freq * modRatio, now);
+                modGain.gain.setValueAtTime(freq * 0.42, now);
+                modGain.gain.exponentialRampToValueAtTime(1.0, now + 0.22);
+
+                const dur = applyShapedEnvelope(env.gain, now, 0.72 * synthStepScale, Math.min(0.24, effIntensity * 0.20), 0.006, mix);
+                mod.connect(modGain);
+                modGain.connect(carrier.frequency);
+                carrier.connect(env);
+                env.connect(stepInputNode);
+                carrier.start(now);
+                mod.start(now);
+                carrier.stop(now + dur + 0.02);
+                mod.stop(now + dur + 0.02);
+            } else if (voiceKey === 'FOYER_VOID') {
+                // Lush dual-detuned ambient root drone in active pack's scale
+                const rootFreq = (notes.bass[0] || 65.41) * pitchRatio;
+                const fifthFreq = rootFreq * 1.5;
+                const env = ctx.createGain();
+                const dur = applyShapedEnvelope(env.gain, now, 1.05 * synthStepScale, Math.min(0.28, effIntensity * 0.24), 0.04, mix);
+                [rootFreq, fifthFreq].forEach((f, idx) => {
+                    const o = ctx.createOscillator();
+                    o.type = idx === 0 ? 'sine' : 'triangle';
+                    o.frequency.setValueAtTime(f, now);
+                    o.detune.setValueAtTime(idx === 0 ? -4 : 5, now);
+                    const g = ctx.createGain();
+                    g.gain.setValueAtTime(idx === 0 ? 0.65 : 0.35, now);
+                    o.connect(g);
+                    g.connect(env);
+                    o.start(now);
+                    o.stop(now + dur + 0.03);
+                });
+                env.connect(stepInputNode);
+            } else if (voiceKey === 'FOYER_FRAMES') {
+                // Handpan / Wood Knock / Soft-Block Epiano Tap
+                const freq = notes.knock[stepIndex % notes.knock.length] * pitchRatio;
+                const osc = ctx.createOscillator();
+                const filt = ctx.createBiquadFilter();
+                const env = ctx.createGain();
+                osc.type = pack.id === 'NOCTURNE' ? 'triangle' : 'sine';
+                osc.frequency.setValueAtTime(freq, now);
+                if (pack.id === 'LYDIAN_MIST') {
+                    osc.frequency.exponentialRampToValueAtTime(freq * 0.992, now + 0.08);
+                }
+                filt.type = 'lowpass';
+                filt.frequency.setValueAtTime(800 + effIntensity * 1400, now);
+                const dur = applyShapedEnvelope(env.gain, now, 0.24 * synthStepScale, Math.min(0.30, effIntensity * 0.25), 0.004, mix);
+                osc.connect(filt);
+                filt.connect(env);
+                env.connect(stepInputNode);
+                osc.start(now);
+                osc.stop(now + dur + 0.02);
+            } else if (voiceKey === 'INT_STAIR_DOWN') {
+                const freq = notes.cascade[stepIndex % notes.cascade.length] * pitchRatio;
+                const osc = ctx.createOscillator();
+                const filt = ctx.createBiquadFilter();
+                const env = ctx.createGain();
+                osc.type = pack.id === 'LIMINAL_HALL' ? 'sine' : 'triangle';
+                osc.frequency.setValueAtTime(freq, now);
+                filt.type = 'lowpass';
+                filt.frequency.setValueAtTime(500 + effIntensity * 1200, now);
+                const dur = applyShapedEnvelope(env.gain, now, 0.32 * synthStepScale, Math.min(0.28, effIntensity * 0.24), 0.008, mix);
+                osc.connect(filt);
+                filt.connect(env);
+                env.connect(stepInputNode);
+                osc.start(now);
+                osc.stop(now + dur + 0.02);
+            } else if (voiceKey === 'SKYLIGHT_ROOF') {
+                const freq = notes.roof[Math.floor(stepIndex / 2) % notes.roof.length] * pitchRatio;
+                const osc = ctx.createOscillator();
+                const shimmer = ctx.createOscillator();
+                const shimG = ctx.createGain();
+                const env = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, now);
+                shimmer.type = 'sine';
+                shimmer.frequency.setValueAtTime(freq * 2.0, now);
+                shimG.gain.setValueAtTime(0.22, now);
+                const dur = applyShapedEnvelope(env.gain, now, 0.58 * synthStepScale, Math.min(0.20, effIntensity * 0.17), 0.015, mix);
+                osc.connect(env);
+                shimmer.connect(shimG);
+                shimG.connect(env);
+                env.connect(stepInputNode);
+                osc.start(now);
+                shimmer.start(now);
+                osc.stop(now + dur + 0.02);
+                shimmer.stop(now + dur + 0.02);
+            }
+        }
+
         function encodeAudioBufferToWav(audioBuffer) {
             const numChannels = Math.min(2, audioBuffer.numberOfChannels);
             const sampleRate = audioBuffer.sampleRate;
@@ -3000,7 +3443,7 @@
                 const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
                 const a = document.createElement('a');
                 a.href = url;
-                a.download = `JSG_Sequencer_${currentBpm}BPM_${loopCount}x_${stamp}.wav`;
+                a.download = `JSG_${activeSoundpackId}_${currentBpm}BPM_${loopCount}x_${stamp}.wav`;
                 document.body.appendChild(a);
                 a.click();
                 document.body.removeChild(a);
@@ -3318,6 +3761,7 @@
         const foyerWarmLight = new THREE.PointLight(0xe5c378, 0.9, 45);
         foyerWarmLight.position.set(58, 10.5, -14.5);
         scene.add(foyerWarmLight);
+        applySoundpackAtmosphere(SOUNDPACKS[activeSoundpackId]);
 
         const selectionProxyMeshes = [];
         const solidColliderBoxes = [];
