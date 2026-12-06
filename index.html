@@ -378,6 +378,32 @@
             opacity: 0 !important;
             pointer-events: none;
         }
+        body.cursor-free #reticle {
+            opacity: 0.18;
+        }
+        #tempo-toast {
+            position: absolute;
+            top: 18px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--panel-bg);
+            border: 1px solid rgba(229, 195, 120, 0.45);
+            backdrop-filter: blur(10px);
+            color: var(--accent);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10.5px;
+            letter-spacing: 1px;
+            padding: 6px 14px;
+            opacity: 0;
+            transition: opacity 0.2s ease;
+            pointer-events: none;
+            z-index: 25;
+            text-transform: uppercase;
+            white-space: nowrap;
+        }
+        #tempo-toast.visible {
+            opacity: 1;
+        }
 
         /* Studio Focus Backdrop (Expanded Mix Mode) */
         #studio-backdrop {
@@ -1025,7 +1051,7 @@
                     <span class="pause-label">Interaction Mode [M]</span>
                     <div class="pause-row">
                         <button class="hud-btn active" id="btn-mode-auto" onclick="setInteractionMode('AUTONOMOUS')" title="Mode 2: Building Speaks by Gaze & Location [M]">Building Speaks</button>
-                        <button class="hud-btn" id="btn-mode-act" onclick="setInteractionMode('ACTIVE')" title="Mode 1: Click Architecture or Sequencer Steps to Play & Loop [M]">User Activates</button>
+                        <button class="hud-btn" id="btn-mode-act" onclick="setInteractionMode('ACTIVE')" title="Mode 1: Sequencer Mode — Click Architecture or Sequencer Steps to Play & Loop [M]">Sequencer</button>
                     </div>
                 </div>
 
@@ -1068,9 +1094,10 @@
             <span id="zone-name">EXTERIOR STAIRS</span>
         </div>
 
-        <!-- Center Square Magnetic Gaze Reticle & Caption -->
+        <!-- Center Square Magnetic Gaze Reticle, Caption & Tempo Toast -->
         <div id="reticle"></div>
         <div id="gaze-caption"></div>
+        <div id="tempo-toast"></div>
 
         <!-- Studio Backdrop when Expanded -->
         <div id="studio-backdrop" onclick="toggleStudioMode(false)"></div>
@@ -1135,7 +1162,7 @@
                         <div class="mini-bar-bg"><div class="mini-bar-fill" id="bar-SKYLIGHT_ROOF" style="background:#80ffdb"></div></div>
                     </div>
                 </div>
-                <div class="hint-text">WASD Walk · Click 3D / Steps to Record · [P] Mute · [1-6] Waypoints</div>
+                <div class="hint-text">WASD Walk · Scroll: Speed/BPM · R-Click: Cursor · [ESC] Options</div>
             </div>
         </div>
     </div>
@@ -1296,6 +1323,10 @@
         let selectedSequencerVoice = 'EXT_STAIR';
         let isStudioExpanded = false;
         let isPauseMenuOpen = false;
+        let isCursorFreeForSequencer = false;
+        let lastPointerLockExitTime = 0;
+        let lastPauseActionTime = 0;
+        let tempoToastTimer = null;
         let isStepRecArmed = true;
         let isMetronomeOn = false;
 
@@ -2276,6 +2307,7 @@
         }
 
         function setPauseMenuOpen(open, relockPointer = false) {
+            lastPauseActionTime = performance.now();
             isPauseMenuOpen = !!open;
             const menuEl = document.getElementById('pause-menu');
             if (menuEl) menuEl.classList.toggle('visible', isPauseMenuOpen);
@@ -2291,9 +2323,15 @@
             }
 
             if (isPauseMenuOpen) {
+                moveKeys.w = moveKeys.a = moveKeys.s = moveKeys.d = false;
+                isCursorFreeForSequencer = false;
+                document.body.classList.remove('cursor-free');
                 if (isPointerLocked && document.exitPointerLock) document.exitPointerLock();
             } else if (relockPointer && !autoRouteActive && !isStudioExpanded && isRunning) {
-                container.requestPointerLock();
+                try {
+                    const p = container.requestPointerLock();
+                    if (p && typeof p.catch === 'function') p.catch(() => {});
+                } catch (err) {}
             }
         }
 
@@ -3858,11 +3896,13 @@
             if (seqRow) {
                 seqRow.classList.toggle('visible-active', mode === 'ACTIVE');
             }
-            if (mode !== 'ACTIVE' && isStudioExpanded) {
-                toggleStudioMode(false);
+            if (mode !== 'ACTIVE') {
+                isCursorFreeForSequencer = false;
+                document.body.classList.remove('cursor-free');
+                if (isStudioExpanded) toggleStudioMode(false);
             }
             document.getElementById('seq-mode-label').innerText =
-                mode === 'ACTIVE' ? 'ACTIVE LOOP RECORDER' : '16-STEP SEQUENCER';
+                mode === 'ACTIVE' ? (isCursorFreeForSequencer ? 'SEQUENCER · CURSOR' : 'SEQUENCER') : 'SEQUENCER';
         }
 
         function toggleGuidedRoute(forceState) {
@@ -3924,16 +3964,75 @@
         document.getElementById('btn-start-free').addEventListener('click', () => startExperience(false));
         document.getElementById('btn-start-guided').addEventListener('click', () => startExperience(true));
 
+        function showTempoToast() {
+            const toast = document.getElementById('tempo-toast');
+            if (!toast) return;
+            toast.innerText = `Speed ${walkSpeed.toFixed(1)} m/s · ${currentBpm} BPM`;
+            toast.classList.add('visible');
+            if (tempoToastTimer) clearTimeout(tempoToastTimer);
+            tempoToastTimer = setTimeout(() => {
+                toast.classList.remove('visible');
+            }, 1100);
+        }
+
         document.addEventListener('pointerlockchange', () => {
+            const wasLocked = isPointerLocked;
             isPointerLocked = (document.pointerLockElement === container);
             if (isPointerLocked) {
+                isCursorFreeForSequencer = false;
+                document.body.classList.remove('cursor-free');
+                if (interactionMode === 'ACTIVE') {
+                    document.getElementById('seq-mode-label').innerText = 'SEQUENCER';
+                }
                 mouseNDC.set(0, 0);
                 if (isPauseMenuOpen) setPauseMenuOpen(false, false);
-            } else if (isRunning && !isStudioExpanded && !isPauseMenuOpen && !autoRouteActive) {
-                // Pressing ESC to exit pointer lock automatically opens blurred & muffled options menu
-                setPauseMenuOpen(true);
+            } else if (wasLocked) {
+                lastPointerLockExitTime = performance.now();
+                if (isRunning && !isStudioExpanded && !isPauseMenuOpen && !isCursorFreeForSequencer) {
+                    // Pressing ESC to exit pointer lock automatically opens blurred & muffled options menu
+                    setPauseMenuOpen(true, false);
+                }
             }
         });
+
+        // Suppress default browser right-click menu while inside the 3D scene
+        document.addEventListener('contextmenu', (e) => {
+            if (isRunning) e.preventDefault();
+        });
+
+        // Right-click in Sequencer mode toggles free cursor to edit sequencer steps & knobs
+        document.addEventListener('mousedown', (e) => {
+            if (!isRunning || e.button !== 2 || isPauseMenuOpen || isStudioExpanded) return;
+            if (interactionMode === 'ACTIVE') {
+                e.preventDefault();
+                if (isPointerLocked) {
+                    isCursorFreeForSequencer = true;
+                    document.body.classList.add('cursor-free');
+                    document.getElementById('seq-mode-label').innerText = 'SEQUENCER · CURSOR';
+                    if (document.exitPointerLock) document.exitPointerLock();
+                } else {
+                    isCursorFreeForSequencer = false;
+                    document.body.classList.remove('cursor-free');
+                    document.getElementById('seq-mode-label').innerText = 'SEQUENCER';
+                    if (!autoRouteActive) {
+                        try {
+                            const p = container.requestPointerLock();
+                            if (p && typeof p.catch === 'function') p.catch(() => {});
+                        } catch (err) {}
+                    }
+                }
+            }
+        });
+
+        // Mouse wheel adjusts Walk Speed / BPM smoothly while exploring the architecture
+        window.addEventListener('wheel', (e) => {
+            if (!isRunning || isPauseMenuOpen || isStudioExpanded) return;
+            if (e.target && e.target.closest && (e.target.closest('.rotary-knob') || e.target.closest('#pause-menu'))) return;
+            e.preventDefault();
+            const dir = e.deltaY < 0 ? 1 : -1;
+            setUnifiedTempo({ speed: +(walkSpeed + dir * 0.2).toFixed(2) });
+            showTempoToast();
+        }, { passive: false });
 
         document.addEventListener('mousemove', (e) => {
             if (!isRunning || isPauseMenuOpen || isStudioExpanded) return;
@@ -3950,12 +4049,17 @@
         });
 
         // Clicking in the 3D scene triggers the gazed element's voice, spawns a 3D ripple,
-        // selects that voice channel silently, and smart-quantizes recording into User Activates mode!
+        // selects that voice channel silently, and smart-quantizes recording into Sequencer mode!
         container.addEventListener('mousedown', (e) => {
             if (!isRunning || e.button !== 0 || isStudioExpanded || isPauseMenuOpen) return;
             initAudioEngine();
+            isCursorFreeForSequencer = false;
+            document.body.classList.remove('cursor-free');
             if (!isPointerLocked && !autoRouteActive) {
-                container.requestPointerLock();
+                try {
+                    const p = container.requestPointerLock();
+                    if (p && typeof p.catch === 'function') p.catch(() => {});
+                } catch (err) {}
             }
             if (currentGazeHit && currentGazeHit.voice) {
                 const v = currentGazeHit.voice;
@@ -3996,6 +4100,9 @@
             if (document.activeElement && document.activeElement.tagName === 'INPUT' && e.key !== 'Escape') return;
             const k = e.key.toLowerCase();
             if (e.key === 'Escape') {
+                if (e.repeat) return;
+                const nowMs = performance.now();
+                if (nowMs - lastPointerLockExitTime < 350 || nowMs - lastPauseActionTime < 220) return;
                 if (isStudioExpanded) {
                     toggleStudioMode(false);
                 } else if (isRunning) {
@@ -4080,7 +4187,7 @@
             const elapsed = clock.getElapsedTime();
 
             if (isRunning) {
-                if (!isStudioExpanded) {
+                if (!isStudioExpanded && !isPauseMenuOpen) {
                     if (autoRouteActive) {
                         updateAutoRoute(dt);
                     } else {
