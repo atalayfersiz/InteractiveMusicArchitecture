@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Interactive Music Architecture — BIM v2 Direct IFC Studio</title>
+  <link
+    rel="icon"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23050609'/%3E%3Crect x='3' y='3' width='26' height='26' fill='none' stroke='%23e5c378' stroke-width='2'/%3E%3Cpath d='M8 22V12l8-4 8 4v10' fill='none' stroke='%23e5c378' stroke-width='2'/%3E%3C/svg%3E"
+  />
+  <link rel="stylesheet" href="./src/styles/main.css" />
+</head>
+<body>
+  <!-- Three.js WebGL Stage -->
+  <div id="canvas-container" aria-label="3D Architectural IFC Viewport"></div>
+  <div id="vignette" aria-hidden="true"></div>
+  <div id="drop-overlay" class="hidden" aria-hidden="true">
+    <div class="drop-overlay-box">
+      <span class="mono-kicker">DIRECT IFC STREAM</span>
+      <p>Drop .IFC file to load geometry, layers &amp; BIM properties</p>
+    </div>
+  </div>
+
+  <!-- Hidden file input used by all Open .IFC buttons -->
+  <input type="file" id="ifc-file-input" accept=".ifc,.IFC" hidden />
+
+  <!-- Top Control Bar -->
+  <header id="top-bar">
+    <div id="top-left">
+      <div id="brand-badge">IMA <span class="dim">// v2</span></div>
+      <div id="model-meta-pill" title="Loaded IFC Model">
+        <span id="model-name">No Model Loaded</span>
+        <span id="model-schema" class="schema-badge">IFC</span>
+        <span id="model-count" class="count-badge">0 / 0 visible</span>
+      </div>
+      <button id="btn-top-open-ifc" class="hud-btn" type="button" title="Open local .ifc file">
+        Open .IFC
+      </button>
+      <button id="btn-top-demo" class="hud-btn" type="button" title="Load bundled Resonance Pavilion demo IFC4">
+        Demo
+      </button>
+    </div>
+
+    <div id="top-center">
+      <div class="segmented-group" role="group" aria-label="Navigation Mode">
+        <button class="hud-btn nav-btn active" type="button" data-nav="ORBIT" title="Orbit / Inspect Camera">
+          Orbit
+        </button>
+        <button class="hud-btn nav-btn" type="button" data-nav="WALK" title="First-Person Walk [TAB]">
+          Walk <kbd>TAB</kbd>
+        </button>
+        <button class="hud-btn nav-btn" type="button" data-nav="FLY" title="Free Fly [F]">
+          Fly <kbd>F</kbd>
+        </button>
+      </div>
+      <span class="hud-sep" aria-hidden="true"></span>
+      <button id="btn-view-mode" class="hud-btn" type="button" title="Cycle Visual Style [V]">
+        View: <strong id="view-mode-label">Hybrid</strong> <kbd>V</kbd>
+      </button>
+      <button id="btn-audio-mode" class="hud-btn" type="button" title="Toggle Audio Interaction Mode: Building Speaks vs Sequencer [M]">
+        Mode: <strong id="audio-mode-label">Speaks</strong> <kbd>M</kbd>
+      </button>
+    </div>
+
+    <div id="top-right">
+      <button id="btn-toggle-layers" class="hud-btn active" type="button" title="Toggle Visibility &amp; Layers Drawer [L]">
+        Layers <kbd>L</kbd>
+      </button>
+      <button id="btn-toggle-inspector" class="hud-btn active" type="button" title="Toggle BIM Inspector Drawer [B]">
+        Inspector <kbd>B</kbd>
+      </button>
+      <button id="btn-save-ifc" class="hud-btn accent-btn" type="button" title="Download modified .ifc with IMA_* PropertySets" disabled>
+        Save .IFC <span id="dirty-badge" class="dirty-badge hidden">0</span>
+      </button>
+      <button id="btn-mute" class="hud-btn" type="button" title="Mute / Unmute Master Audio">
+        Audio: On
+      </button>
+    </div>
+  </header>
+
+  <!-- Left Drawer: Visibility, Layers, Categories, Spatial Tree & Context Crop -->
+  <aside id="layers-drawer" class="side-drawer left-drawer" aria-label="Visibility and Layer Manager">
+    <div class="drawer-header">
+      <div>
+        <span class="mono-kicker">VISIBILITY &amp; CONTEXT</span>
+        <h2>Model Filter</h2>
+      </div>
+      <button id="btn-close-layers" class="icon-btn" type="button" title="Hide Visibility Drawer [L]">&times;</button>
+    </div>
+
+    <div class="drawer-controls">
+      <input
+        id="layers-search"
+        class="hud-input"
+        type="search"
+        placeholder="Filter layers, IFC types, elements..."
+        autocomplete="off"
+      />
+      <div class="quick-action-row">
+        <button id="btn-hide-context" class="mini-btn accent" type="button" title="Auto-hide surrounding site, buildings &amp; city massing">
+          Hide Context
+        </button>
+        <button id="btn-show-all" class="mini-btn" type="button" title="Show all hidden elements &amp; layers [Alt+H]">
+          Show All
+        </button>
+        <button id="btn-frame-building" class="mini-btn" type="button" title="Re-center camera on visible elements [C]">
+          Frame <kbd>C</kbd>
+        </button>
+      </div>
+    </div>
+
+    <div id="layers-tabs" class="drawer-tabs" role="tablist">
+      <button class="drawer-tab active" type="button" role="tab" data-tab="layers" aria-selected="true">Layers</button>
+      <button class="drawer-tab" type="button" role="tab" data-tab="categories" aria-selected="false">Types</button>
+      <button class="drawer-tab" type="button" role="tab" data-tab="tree" aria-selected="false">Tree</button>
+      <button class="drawer-tab" type="button" role="tab" data-tab="crop" aria-selected="false">Crop</button>
+    </div>
+
+    <div id="layers-tab-body" class="drawer-body">
+      <div id="tab-panel-layers" class="tab-panel active">
+        <div id="layers-list" class="tree-list">
+          <div class="empty-note">Load an IFC file to inspect CAD layers.</div>
+        </div>
+      </div>
+
+      <div id="tab-panel-categories" class="tab-panel">
+        <div id="categories-list" class="tree-list">
+          <div class="empty-note">Load an IFC file to inspect IFC classes.</div>
+        </div>
+      </div>
+
+      <div id="tab-panel-tree" class="tab-panel">
+        <div id="tree-list" class="tree-list">
+          <div class="empty-note">Load an IFC file to browse storey hierarchy.</div>
+        </div>
+      </div>
+
+      <div id="tab-panel-crop" class="tab-panel">
+        <div class="crop-panel">
+          <label class="toggle-row">
+            <input type="checkbox" id="crop-enabled" />
+            <span>Enable 3D Context Crop Box</span>
+          </label>
+          <p class="crop-hint">
+            Strip outer city blocks or surrounding terrain radially around your target building without editing the source BIM file.
+          </p>
+
+          <div class="slider-field">
+            <div class="slider-label-row">
+              <span>Crop Radius (XZ)</span>
+              <span id="crop-radius-val" class="mono-val">60 m</span>
+            </div>
+            <input id="crop-radius" type="range" min="6" max="300" step="1" value="60" />
+          </div>
+
+          <div class="slider-field">
+            <div class="slider-label-row">
+              <span>Min Elevation (Y)</span>
+              <span id="crop-miny-val" class="mono-val">-20 m</span>
+            </div>
+            <input id="crop-miny" type="range" min="-60" max="60" step="0.5" value="-20" />
+          </div>
+
+          <div class="slider-field">
+            <div class="slider-label-row">
+              <span>Max Elevation (Y)</span>
+              <span id="crop-maxy-val" class="mono-val">60 m</span>
+            </div>
+            <input id="crop-maxy" type="range" min="-10" max="120" step="0.5" value="60" />
+          </div>
+
+          <label class="toggle-row">
+            <input type="checkbox" id="toggle-hide-spaces" />
+            <span>Hide IfcSpace Room Volumes</span>
+          </label>
+
+          <div class="crop-action-row">
+            <button id="btn-crop-selected" class="hud-btn small" type="button">Center on Selected</button>
+            <button id="btn-reset-crop" class="hud-btn small" type="button">Reset Crop</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="drawer-footer">
+      <span><kbd>H</kbd> Hide · <kbd>I</kbd> Isolate · <kbd>Alt+H</kbd> Restore All</span>
+    </div>
+  </aside>
+
+  <!-- Right Drawer: BIM Element Inspector & Round-Trip Psets -->
+  <aside id="inspector-drawer" class="side-drawer right-drawer" aria-label="BIM Property Inspector">
+    <div class="drawer-header">
+      <div>
+        <span class="mono-kicker">ROUND-TRIP BIM DATA</span>
+        <h2>BIM Inspector</h2>
+      </div>
+      <button id="btn-close-inspector" class="icon-btn" type="button" title="Hide Inspector Drawer [B]">&times;</button>
+    </div>
+
+    <div class="drawer-body">
+      <div id="inspector-empty">
+        <p class="inspector-lead">
+          Select any architectural element in the 3D viewport or Tree to bind musical voices, room acoustics, and interaction metrics directly into IFC property sets.
+        </p>
+        <div id="model-summary-stats" class="summary-stats"></div>
+      </div>
+
+      <div id="inspector-content" class="hidden">
+        <!-- Element Identity -->
+        <section class="insp-section">
+          <div class="insp-title-row">
+            <h3 id="insp-name">Element</h3>
+            <span id="insp-type" class="schema-badge">IfcWall</span>
+          </div>
+          <div class="insp-meta-grid">
+            <div><span class="meta-lbl">Layer</span><span id="insp-layer" class="meta-val">—</span></div>
+            <div><span class="meta-lbl">Storey</span><span id="insp-storey" class="meta-val">—</span></div>
+            <div><span class="meta-lbl">Material</span><span id="insp-material" class="meta-val">—</span></div>
+            <div><span class="meta-lbl">Bounds</span><span id="insp-dims" class="meta-val">—</span></div>
+          </div>
+          <div class="guid-row">
+            <span class="meta-lbl">GlobalId</span>
+            <code id="insp-guid">—</code>
+            <button id="btn-copy-guid" class="mini-btn" type="button">Copy</button>
+          </div>
+          <div class="quick-action-row">
+            <button id="btn-el-audition" class="mini-btn accent" type="button">Audition</button>
+            <button id="btn-el-hide" class="mini-btn" type="button">Hide [H]</button>
+            <button id="btn-el-isolate" class="mini-btn" type="button">Isolate [I]</button>
+            <button id="btn-el-focus" class="mini-btn" type="button">Focus</button>
+          </div>
+        </section>
+
+        <!-- IMA_Music -->
+        <section class="insp-section">
+          <div class="pset-header">
+            <span class="pset-name">IMA_Music</span>
+            <span id="insp-dirty-dot" class="dirty-dot hidden">Modified</span>
+          </div>
+
+          <div class="form-grid">
+            <label class="form-field full">
+              <span>VoiceId</span>
+              <select id="insp-voice-id" class="hud-input"></select>
+            </label>
+
+            <label class="form-field">
+              <span>TriggerMode</span>
+              <select id="insp-trigger-mode" class="hud-input">
+                <option value="Step">Step</option>
+                <option value="Gaze">Gaze</option>
+                <option value="Proximity">Proximity</option>
+                <option value="Muted">Muted</option>
+              </select>
+            </label>
+
+            <label class="form-field">
+              <span>ScaleLevel</span>
+              <select id="insp-scale-level" class="hud-input">
+                <option value="Macro">Macro</option>
+                <option value="Meso">Meso</option>
+                <option value="Micro">Micro</option>
+              </select>
+            </label>
+
+            <label class="form-field full">
+              <div class="slider-label-row">
+                <span>PitchOffset</span>
+                <span id="insp-pitch-val" class="mono-val">0 st</span>
+              </div>
+              <input id="insp-pitch-offset" type="range" min="-12" max="12" step="1" />
+            </label>
+
+            <label class="form-field full">
+              <div class="slider-label-row">
+                <span>Gain</span>
+                <span id="insp-gain-val" class="mono-val">1.00</span>
+              </div>
+              <input id="insp-gain" type="range" min="0" max="2" step="0.05" />
+            </label>
+
+            <label class="form-field full">
+              <div class="slider-label-row">
+                <span>FilterCutoff</span>
+                <span id="insp-filter-val" class="mono-val">1.00</span>
+              </div>
+              <input id="insp-filter" type="range" min="0.05" max="1" step="0.01" />
+            </label>
+
+            <label class="form-field">
+              <span>MaxDist (m)</span>
+              <input id="insp-max-dist" class="hud-input" type="number" min="2" max="250" step="1" />
+            </label>
+
+            <label class="form-field">
+              <span>ColorHex</span>
+              <input id="insp-color" class="hud-color-input" type="color" />
+            </label>
+
+            <label class="toggle-row full">
+              <input id="insp-pass-through" type="checkbox" />
+              <span>PassThrough (Walkable / Non-Blocking)</span>
+            </label>
+          </div>
+        </section>
+
+        <!-- IMA_Acoustics -->
+        <section class="insp-section">
+          <div class="pset-header">
+            <span class="pset-name">IMA_Acoustics</span>
+          </div>
+
+          <div class="form-grid">
+            <label class="form-field">
+              <span>MaterialClass</span>
+              <select id="insp-material-class" class="hud-input">
+                <option value="Glass">Glass</option>
+                <option value="Stone">Stone</option>
+                <option value="Concrete">Concrete</option>
+                <option value="Timber">Timber</option>
+                <option value="Metal">Metal</option>
+                <option value="Water">Water</option>
+                <option value="Acoustic Finish">Acoustic Finish</option>
+                <option value="Generic">Generic</option>
+              </select>
+            </label>
+
+            <label class="form-field">
+              <span>AcousticZone</span>
+              <input id="insp-acoustic-zone" class="hud-input" type="text" placeholder="Auto / Zone" />
+            </label>
+
+            <label class="form-field full">
+              <div class="slider-label-row">
+                <span>AbsorptionCoeff</span>
+                <span id="insp-absorption-val" class="mono-val">0.12</span>
+              </div>
+              <input id="insp-absorption" type="range" min="0" max="1" step="0.01" />
+            </label>
+
+            <label class="form-field full">
+              <div class="slider-label-row">
+                <span>ReverbDecay</span>
+                <span id="insp-reverb-decay-val" class="mono-val">1.6 s</span>
+              </div>
+              <input id="insp-reverb-decay" type="range" min="0.2" max="8" step="0.1" />
+            </label>
+
+            <label class="form-field">
+              <div class="slider-label-row">
+                <span>ReverbSend</span>
+                <span id="insp-reverb-send-val" class="mono-val">0.30</span>
+              </div>
+              <input id="insp-reverb-send" type="range" min="0" max="1" step="0.01" />
+            </label>
+
+            <label class="form-field">
+              <div class="slider-label-row">
+                <span>DelaySend</span>
+                <span id="insp-delay-send-val" class="mono-val">0.20</span>
+              </div>
+              <input id="insp-delay-send" type="range" min="0" max="1" step="0.01" />
+            </label>
+          </div>
+        </section>
+
+        <!-- IMA_Interaction -->
+        <section class="insp-section">
+          <div class="pset-header">
+            <span class="pset-name">IMA_Interaction</span>
+          </div>
+
+          <div class="interaction-metrics">
+            <div class="metric-cell">
+              <span class="meta-lbl">GazeSeconds</span>
+              <span id="insp-gaze-seconds" class="mono-val">0.0 s</span>
+            </div>
+            <div class="metric-cell">
+              <span class="meta-lbl">TriggerCount</span>
+              <span id="insp-trigger-count" class="mono-val">0</span>
+            </div>
+          </div>
+
+          <div class="pattern-row">
+            <label class="form-field full">
+              <span>SequencerPattern (16-step bitmask)</span>
+              <div class="pattern-input-group">
+                <input
+                  id="insp-seq-pattern"
+                  class="hud-input mono-input"
+                  type="text"
+                  maxlength="16"
+                  placeholder="0000000000000000"
+                />
+                <button id="btn-apply-pattern" class="mini-btn" type="button">Sync</button>
+              </div>
+            </label>
+          </div>
+          <div class="meta-timestamp">LastModified: <span id="insp-last-modified">—</span></div>
+        </section>
+
+        <!-- Batch & Export -->
+        <section class="insp-section">
+          <div class="batch-row">
+            <button id="btn-batch-layer" class="mini-btn" type="button">Apply to Same Layer</button>
+            <button id="btn-batch-type" class="mini-btn" type="button">Apply to Same IFC Class</button>
+          </div>
+          <div class="export-row">
+            <button id="btn-export-ifc" class="hud-btn accent-btn" type="button">Save Updated .ifc</button>
+            <button id="btn-export-json" class="hud-btn" type="button">BIM JSON</button>
+          </div>
+        </section>
+
+        <!-- Native IFC Properties -->
+        <section class="insp-section">
+          <details id="insp-native-details">
+            <summary>Native IFC PropertySets</summary>
+            <div id="insp-native-psets" class="native-psets-list"></div>
+          </details>
+        </section>
+      </div>
+    </div>
+  </aside>
+
+  <!-- In-Scene Spatial Readouts -->
+  <div id="zone-box" class="hidden" aria-live="polite">
+    <div id="zone-title">SPACE // IFC4</div>
+    <div id="zone-name">Architectural Field</div>
+    <div id="zone-sub">Orbit freely or press TAB to walk inside</div>
+  </div>
+
+  <div id="reticle" class="hidden" aria-hidden="true"></div>
+  <div id="gaze-caption" class="hidden" aria-live="polite"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Studio Expanded Backdrop -->
+  <div id="studio-backdrop" class="hidden" aria-hidden="true"></div>
+
+  <!-- Bottom Spatial Sequencer & Sound Shaper Dock -->
+  <section id="sequencer-dock" class="hidden" aria-label="Spatial Sequencer and Sound Studio">
+    <div id="dock-compact-bar">
+      <div class="dock-left-controls">
+        <button id="btn-seq-play" class="hud-btn small accent-btn" type="button" title="Start / Pause 16-step Clock [P]">
+          Play
+        </button>
+
+        <div id="tempo-box" title="Drag Tempo or double-click BPM to edit">
+          <div class="tempo-line">
+            <span class="tempo-lbl">BPM</span>
+            <span id="bpm-val" class="mono-val">116</span>
+            <input id="bpm-input" class="hidden" type="number" min="60" max="200" step="1" value="116" />
+          </div>
+          <div class="tempo-line dim">
+            <span class="tempo-lbl">SPD</span>
+            <span id="speed-val" class="mono-val">2.4 m/s</span>
+          </div>
+        </div>
+
+        <select id="dock-pack-select" class="hud-input compact-pack-select" aria-label="Acoustic Soundpack Mood" title="Switch Acoustic Soundpack"></select>
+      </div>
+
+      <div id="voice-strip" aria-label="7 Architectural Voice Meters"></div>
+
+      <div class="dock-right-controls">
+        <button id="btn-metronome" class="hud-btn small" type="button" title="Toggle Metronome Click">Click</button>
+        <button id="btn-rec-live" class="hud-btn small" type="button" title="Record live WebM audio output">Rec</button>
+        <button id="btn-export-wav" class="hud-btn small" type="button" title="Render offline 2-bar stereo WAV stem mix">.WAV</button>
+        <button id="btn-seq-clear" class="hud-btn small" type="button" title="Clear all sequencer steps">Clear</button>
+        <button id="btn-toggle-studio" class="hud-btn small" type="button" title="Expand Full 16-Step Sequencer &amp; Sound Shaper [E]">
+          Studio <kbd>E</kbd>
+        </button>
+      </div>
+    </div>
+
+    <!-- Expandable Full 16-Step Matrix + Master Mixer + Sound Shaper -->
+    <div id="studio-panel" class="hidden">
+      <div class="studio-top-strip">
+        <div class="dj-viz-block">
+          <span class="mono-kicker">MASTER SPECTRUM</span>
+          <canvas id="dj-viz-canvas" width="240" height="38"></canvas>
+        </div>
+        <div id="studio-pack-pills" class="pack-pills" role="group" aria-label="Soundpack Mood"></div>
+        <div id="master-knobs-container" class="master-knobs-row"></div>
+      </div>
+
+      <div id="seq-matrix" class="seq-matrix"></div>
+
+      <div id="sound-shaper" class="sound-shaper">
+        <div class="shaper-header">
+          <div class="shaper-title-group">
+            <span class="mono-kicker">VOICE SOUND SHAPER</span>
+            <div id="shaper-voice-tabs" class="shaper-voice-tabs"></div>
+          </div>
+          <div class="shaper-generators">
+            <button id="btn-fill-euclidean" class="mini-btn" type="button">Euclidean</button>
+            <button id="btn-fill-quarter" class="mini-btn" type="button">Pulse 4</button>
+            <button id="btn-clear-voice" class="mini-btn" type="button">Clear Layer</button>
+            <button id="btn-test-voice" class="mini-btn accent" type="button">Test Voice</button>
+          </div>
+        </div>
+        <div class="shaper-body">
+          <div id="shaper-knobs-row" class="shaper-knobs-row"></div>
+          <div class="shaper-scopes">
+            <div class="scope-card">
+              <span class="meta-lbl">WAVEFORM SLICE</span>
+              <canvas id="shaper-wave-canvas" width="200" height="42"></canvas>
+            </div>
+            <div class="scope-card">
+              <span class="meta-lbl">ADSR ENVELOPE</span>
+              <canvas id="shaper-env-canvas" width="160" height="42"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Start / Welcome Overlay -->
+  <div id="welcome-overlay" role="dialog" aria-modal="true" aria-labelledby="welcome-heading">
+    <div class="welcome-card">
+      <div class="welcome-header">
+        <span class="mono-kicker">INTERACTIVE MUSIC ARCHITECTURE // BIM V2</span>
+        <h1 id="welcome-heading">Direct IFC Spatial Studio</h1>
+        <p class="welcome-lead">
+          Load any architectural <code>.ifc</code> model (ArchiCAD, Revit, Rhino.Inside.Revit) directly in the browser. Isolate layers or strip city context inline, perform space as an acoustic instrument, and export updated <code>IMA_*</code> property sets back into IFC.
+        </p>
+      </div>
+
+      <div id="welcome-dropzone" class="welcome-dropzone">
+        <div class="dropzone-actions">
+          <button id="btn-open-ifc" class="hud-btn accent-btn large" type="button">
+            Open Local .IFC File
+          </button>
+          <button id="btn-load-demo" class="hud-btn large" type="button">
+            Load Demo Pavilion (IFC4)
+          </button>
+        </div>
+        <p class="dropzone-hint">
+          Or drag &amp; drop an <code>.ifc</code> file anywhere in this window — processed 100% client-side via WebAssembly.
+        </p>
+      </div>
+
+      <div class="welcome-soundpacks">
+        <span class="meta-lbl">INITIAL ACOUSTIC SOUNDPACK</span>
+        <div id="start-mood-pills" class="start-mood-pills"></div>
+      </div>
+
+      <div class="welcome-footer-grid">
+        <div class="feature-pill">
+          <strong>In-App Context Filter</strong>
+          <span>Toggle layers, IFC classes, storeys, or crop away surrounding city massing with zero external tools.</span>
+        </div>
+        <div class="feature-pill">
+          <strong>BIM Round-Trip Psets</strong>
+          <span>Reads &amp; writes <code>IMA_Music</code>, <code>IMA_Acoustics</code>, and <code>IMA_Interaction</code> back to IFC4.</span>
+        </div>
+        <div class="feature-pill">
+          <strong>3 Navigation &amp; 3 Visual Modes</strong>
+          <span>Switch Orbit, Walk [TAB], or Fly [F] across Architectural, Hybrid, and LiDAR point-cloud stages.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Loading Overlay -->
+  <div id="loading-overlay" class="hidden" role="status" aria-live="polite">
+    <div class="loading-box">
+      <span class="mono-kicker">WEB-IFC WASM PARSER</span>
+      <h2 id="loading-title">Parsing IFC Geometry...</h2>
+      <p id="loading-detail">Initializing WebAssembly kernel</p>
+      <div class="loading-bar-track">
+        <div id="loading-bar-fill"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pause Menu (ESC during Walk/Fly pointer lock) -->
+  <div id="pause-menu" class="hidden" role="dialog" aria-modal="true" aria-label="Navigation Pause Menu">
+    <div class="pause-card">
+      <span class="mono-kicker">NAVIGATION PAUSED</span>
+      <h2>Spatial Control</h2>
+      <div class="pause-actions">
+        <button id="btn-pause-resume" class="hud-btn accent-btn" type="button">Resume Movement</button>
+        <button id="btn-pause-orbit" class="hud-btn" type="button">Switch to Orbit View</button>
+        <button id="btn-pause-studio" class="hud-btn" type="button">Open Audio Studio [E]</button>
+        <button id="btn-pause-save" class="hud-btn" type="button">Save Modified .IFC</button>
+        <button id="btn-pause-open" class="hud-btn" type="button">Open Another .IFC</button>
+        <button id="btn-pause-reset" class="hud-btn" type="button">Reset Walk Position</button>
+      </div>
+      <p class="pause-controls-hint">
+        WASD Move · Q/Z or Space/Shift Elevate (Fly) · Click Element Play/Inspect · H Hide · V View · M Mode
+      </p>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+{
+  "name": "interactive-music-architecture-bim-v2",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:pages": "vite build && node scripts/build_pages.mjs",
+    "preview": "vite preview",
+    "postinstall": "node scripts/copy_assets.mjs",
+    "generate:sample": "node scripts/generate_sample_ifc.mjs",
+    "verify:ifc": "node scripts/verify_ifc_roundtrip.mjs"
+  },
+  "dependencies": {
+    "three": "^0.174.0",
+    "web-ifc": "0.0.81"
+  },
+  "devDependencies": {
+    "vite": "^6.2.0"
+  }
+}

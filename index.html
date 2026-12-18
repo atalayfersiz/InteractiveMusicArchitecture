@@ -133,6 +133,22 @@
             background: var(--blue-wave);
             color: #050609;
         }
+        .btn-rect.bim-v2-link {
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--accent);
+            border-color: rgba(229, 195, 120, 0.55);
+            background: rgba(229, 195, 120, 0.08);
+            width: 100%;
+            margin-top: 12px;
+        }
+        .btn-rect.bim-v2-link:hover {
+            background: var(--accent);
+            color: #050609;
+            border-color: var(--accent);
+        }
 
         /* Sharp Rectilinear HUD */
         #hud {
@@ -1089,6 +1105,7 @@
                 <button class="btn-rect" id="btn-start-free">Walk Freely</button>
                 <button class="btn-rect secondary" id="btn-start-guided">Auto-Walk Spatial Path</button>
             </div>
+            <a class="btn-rect bim-v2-link" id="btn-open-bim-v2" href="./v2/">Launch BIM v2 — Direct IFC Studio &rarr;</a>
         </div>
     </div>
 
